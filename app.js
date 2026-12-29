@@ -19,6 +19,8 @@ const name=s=>s.type==='stud'?`Пусеты ${s.stud==='halo'?'с ореолом
 const hash=s=>s.type==='stud'?`#/s/${s.shape}/${s.stud}/${s.metal}/${s.proof}/${s.color}`:`#/r/${s.shape}/${s.band}/${s.set}/${s.ct}/${s.metal}/${s.proof}/${s.color}/${s.size}`;
 const waLink=t=>`https://wa.me/${WA}?text=${encodeURIComponent(t)}`;
 document.querySelectorAll('[data-wa]').forEach(a=>a.href=waLink('Здравствуйте! Хочу подобрать украшение с бриллиантом AISUL.'));
+/* carats: the shot shows a 2 ct stone on a size 17 band; diameter goes with the cube root of the weight */
+const K=s=>s.type==='stud'?1:Math.cbrt(s.ct/200),plate=s=>`img/plate_${style(s).includes('pave')?'pave':'solo'}_${METAL[s.metal][1]}.webp`;
 const orig=s=>{const b=ST[`${s.shape}_solo`];return b?`${(b[0]+b[2])/2}% ${(b[1]+b[3])/2}%`:'50% 40%'};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2200)};
 
@@ -47,9 +49,20 @@ function tint(x,a,m,s){const c=COL[s.color][2],B=ST[file(s)]||[10,10,90,90],k=N/
  for(let v=0;v<256;v++){const t=Math.min(1,Math.max(0,(v-lo)/(hi-lo)));let j=1;while(st[j][0]<t)j++;const p=st[j-1],e=st[j],u=(t-p[0])/(e[0]-p[0]),g=p[1]+(e[1]-p[1])*u,wh=p[2]+(e[2]-p[2])*u;for(let i=0;i<3;i++)L[v*3+i]=c[i]*g*(1-wh)+255*wh}
  for(let i=0;i<d.length;i+=4){const al=A[i+3]/255;if(!al)continue;const v=((d[i]*77+d[i+1]*150+d[i+2]*29)>>8)*3;for(let j=0;j<3;j++)d[i+j]+=(L[v+j]-d[i+j])*al}
  x.putImageData(I,X,Y)}
-async function paint(){const id=++job,s={...S},cv=$('#cv');if(!cv)return;const x=cv.getContext('2d',{willReadFrequently:true}),u=img(s);cv.setAttribute('aria-label',`${name(s)}, ${SHAPES[s.shape]}, ${METAL[s.metal][0].toLowerCase()} золото`);
- try{let done=0;if(!ready[u])load(thumb(s)).then(t=>{if(id===job&&!done)x.drawImage(t,0,0,N,N)}).catch(()=>{});
-  const [a,m]=await Promise.all([load(u),COL[s.color][2]?load(`img/${file(s)}_m.webp`):null]);if(id!==job)return;done=1;x.drawImage(a,0,0,N,N);if(m)tint(x,a,m,s)}catch(e){if(id===job)toast('Фото не загрузилось. Проверьте интернет')}}
+/* layers: bare band, side stones, head. Only the stones move with the carats, the band stays (src/head.py builds the masks and draws the same way) */
+let lay=null,kNow=0,raf=0;
+function layers(o,p,h,B){const cut=(row,x0,w)=>{const c=mk(N),x=c.getContext('2d');x.drawImage(h,0,row*550,550,550,0,0,N,N);x.globalCompositeOperation='source-in';x.drawImage(o,0,0);if(w){x.globalCompositeOperation='destination-in';x.fillRect(x0,0,w,N)}return c};
+ const cx=(B[0]+B[2])/200*N,cy=(B[1]+B[3])/200*N;return {p,cx,cy,head:cut(0),side:B.length>4?[[cut(1,0,cx),B[4]/100*N,B[5]/100*N],[cut(1,cx,N-cx),B[6]/100*N,B[7]/100*N]]:[]}}
+function compose(x,L,k){const put=(c,k,ax,ay,bx,by)=>x.drawImage(c,bx-ax*k,by-ay*k,N*k,N*k),q=k**.45;x.imageSmoothingQuality='high';x.drawImage(L.p,0,0,N,N);
+ for(const [c,ax,ay] of L.side)put(c,q,ax,ay,L.cx+(ax-L.cx)*k,L.cy+(ay-L.cy)*k);put(L.head,k,L.cx,L.cy,L.cx,L.cy)}
+function grow(x,to){cancelAnimationFrame(raf);const from=kNow||to,t0=performance.now(),T=matchMedia('(prefers-reduced-motion:reduce)').matches||from===to?0:380;
+ const f=()=>{const t=T?Math.min(1,(performance.now()-t0)/T):1,e=1-(1-t)**3;kNow=from+(to-from)*e;compose(x,lay,kNow);if(t<1)raf=requestAnimationFrame(f)};f()}
+async function paint(){const id=++job,s={...S},cv=$('#cv');if(!cv)return;const x=cv.getContext('2d'),u=img(s),st=s.type==='stud',k=K(s),key=[file(s),s.metal,s.color].join();cv.setAttribute('aria-label',`${name(s)}, ${SHAPES[s.shape]}${st?'':', '+ctT(s.ct)}, ${METAL[s.metal][0].toLowerCase()} золото`);
+ const B=ST[file(s)];cv.style.objectPosition=!st&&B&&(B[1]+B[3])/2-(B[3]-B[1]+8)/2*k<14?'50% 22%':'';
+ if(!st&&lay&&lay.key===key&&cv.dataset.on)return grow(x,k);
+ try{let done=0;if(!ready[u]&&!cv.dataset.on)load(thumb(s)).then(t=>{if(id===job&&!done)x.drawImage(t,0,0,N,N)}).catch(()=>{});
+  const [a,m,p,h]=await Promise.all([load(u),!st&&COL[s.color][2]?load(`img/${file(s)}_m.webp`):null,st?null:load(plate(s)),st?null:load(`img/${file(s)}_h.webp`)]);if(id!==job)return;done=1;cancelAnimationFrame(raf);
+  if(st){lay=null;x.drawImage(a,0,0,N,N)}else{const o=mk(N),y=o.getContext('2d',{willReadFrequently:true});y.drawImage(a,0,0,N,N);if(m)tint(y,a,m,s);lay=layers(o,p,h,B);lay.key=key;if(!cv.dataset.on)kNow=k;grow(x,k)}cv.dataset.on=1}catch(e){if(id===job)toast('Фото не загрузилось. Проверьте интернет')}}
 
 function text(){const st=S.type==='stud';return `Здравствуйте! Собрал(а) украшение на сайте AISUL:\n${name(S)}, ${SHAPES[S.shape]}${st?'':', '+ctT(S.ct)}\n${METAL[S.metal][0]} золото\u00a0${S.proof}${st?'':`\nЦентральный камень: ${COL[S.color][0].toLowerCase()}\nРазмер: ${szT(S.size)}\nОриентировочная цена: ${fmt(price(S))}`}\n${location.href}`}
 const line=()=>S.type==='stud'?`${name(S)}, ${SHAPES[S.shape].toLowerCase()}, ${METAL[S.metal][0].toLowerCase()} золото\u00a0${S.proof}.`:`${name(S)}, ${SHAPES[S.shape].toLowerCase()} ${ctT(S.ct)}, ${METAL[S.metal][0].toLowerCase()} золото\u00a0${S.proof}, камень ${COL[S.color][0].toLowerCase()}, размер ${szT(S.size)}.`;
@@ -58,7 +71,7 @@ let io;function product(){document.body.className='p';const st=S.type==='stud';c
  const o=(t,v,b,n)=>`<div class="opt"><h4>${t}<em>${v}</em></h4>${b}${n?`<small>${n}</small>`:''}</div>`;
  const keep=[...document.querySelectorAll('.opt .scroll')].map(e=>e.scrollLeft),old=$('#cv');
  const opts=o('Форма бриллианта',SHAPES[S.shape],ths('shape',Object.entries(SHAPES),1))+(st?o('Модель',S.stud==='halo'?'С ореолом':'Классика',ths('stud',[['classic','Классика'],['halo','С ореолом']])):
-   o('Каста',SETS[S.set][0],ths('set',Object.entries(SETS).map(([k,v])=>[k,v[0]]),1),SETS[S.set][1])+o('Шинка',S.set==='bezel'?'Solo':BANDS[S.band][0],ths('band',Object.entries(BANDS).map(([k,v])=>[k,v[0]])),S.set==='bezel'?'Безель делаем с гладкой шинкой. Другая шинка вернёт крапаны.':BANDS[S.band][1])+o('Караты',ctT(S.ct),chips('ct',CT.map(c=>[c,ctT(c)])),'Вес центрального камня. На картинке примерно 1\u00a0ct.'))+
+   o('Каста',SETS[S.set][0],ths('set',Object.entries(SETS).map(([k,v])=>[k,v[0]]),1),SETS[S.set][1])+o('Шинка',S.set==='bezel'?'Solo':BANDS[S.band][0],ths('band',Object.entries(BANDS).map(([k,v])=>[k,v[0]])),S.set==='bezel'?'Безель делаем с гладкой шинкой. Другая шинка вернёт крапаны.':BANDS[S.band][1])+o('Караты',ctT(S.ct),chips('ct',CT.map(c=>[c,ctT(c)])),'Вес центрального камня. Камень на картинке растёт вместе с каратами.'))+
    o('Золото',METAL[S.metal][0],chips('metal',Object.entries(METAL).map(([k,v])=>[k,v[0],v[2]])))+o('Проба',S.proof,chips('proof',[[585,'585'],[750,'750']]))+(st?'':o('Цвет центрального камня',COL[S.color][0],chips('color',Object.entries(COL).map(([k,v])=>[k,v[0],v[1]]))))+
    (st?'':o('Размер кольца',szT(S.size),`<div class="row scroll">${SIZES.map(v=>`<button class="chip" data-k="size" data-v="${v}" aria-pressed="${S.size===v}">${szT(v)}</button>`).join('')}</div><button class="lnk" data-size>Как узнать размер</button>`));
  const P=st?'Цена по запросу':fmt(price(S)),sum=`<div class="price">${P}</div><p>${line()}<br>${st?'Менеджер посчитает стоимость под ваш камень.':'Ориентировочная цена. Точную стоимость подтвердит менеджер.'}</p><div class="row"><a class="btn" target="_blank" rel="noopener" href="${waLink(text())}">Оформить заявку</a><button class="btn ghost" data-share>Поделиться</button></div>`;
